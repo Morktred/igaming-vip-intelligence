@@ -6,7 +6,7 @@ import html
 import math
 import streamlit as st
 import pandas as pd
-from inference import load_bundle, get_categories, predict, DEFAULTS
+from inference import load_bundle, get_categories, predict, DEFAULTS, DEMO_RANGES, validated_row, outside_demo
 
 st.set_page_config(page_title='VIP Intelligence',page_icon='♠',layout='wide',initial_sidebar_state='expanded')
 ROOT=Path(__file__).resolve().parent
@@ -348,6 +348,11 @@ def event_description(kind):
     return ('Perder la calificación VIP en el mes siguiente (M+1), no abandonar la plataforma.' if kind=='churn' else 'Volver a calificar como VIP en el mes siguiente (M+1), no necesariamente volver a jugar.')
 
 def score_panel(kind,result):
+    if result['fuera_demo']:
+        fields = ', '.join(LABELS[f] for f in result['fuera_demo'])
+        st.warning('Fuera de los intervalos conservadores de demostración: ' + fields + '. El resultado es exploratorio; puede quedar fuera del soporte observado. No se ha validado su fiabilidad.')
+    else:
+        st.caption('Entradas dentro de los intervalos de demostración y coherentes con las reglas comprobadas. Esto no garantiza soporte conjunto ni validez estadística.')
     s=result['score']*100; u=result['umbral']*100
     positive='Clase 1 · Pérdida de calificación VIP' if kind=='churn' else 'Clase 1 · Reingreso al segmento VIP'
     negative='Clase 0 · No se anticipa pérdida de calificación' if kind=='churn' else 'Clase 0 · No se anticipa reingreso'
@@ -383,19 +388,19 @@ def synthetic_profiles(kind):
             'C · Actividad decreciente': ('Perfil con menor actividad reciente y disminución del valor histórico.', dict(d,
                 nivel_vip='bronce', antiguedad_meses=4, dias_activos_mes=6, recencia_fin_mes=18,
                 tickets_mes=20, spins_mes=90, apuesta_dep_mes=2600., apuesta_casino_mes=1800.,
-                deposito_mes=800., retiro_mes=400., ggr_dep_mes=60., ggr_slot_mes=40.,
+                deposito_mes=5000., retiro_mes=400., ggr_dep_mes=60., ggr_slot_mes=40.,
                 ggr_live_mes=0., ggr_virt_mes=0., bono_total_mes=20., delta_dias_activos=-12,
                 delta_deposito=-1800., delta_ggr=-320., cambio_nivel='descendio')),
             'D · VIP reciente': ('Perfil ficticio con dos meses VIP, actividad frecuente y ascenso de nivel.', dict(d,
                 nivel_vip='plata', antiguedad_meses=2, dias_activos_mes=20, recencia_fin_mes=3,
                 tickets_mes=110, spins_mes=400, apuesta_dep_mes=9000., apuesta_casino_mes=11000.,
-                deposito_mes=3200., retiro_mes=950., ggr_dep_mes=220., ggr_slot_mes=210.,
+                deposito_mes=5500., retiro_mes=950., ggr_dep_mes=220., ggr_slot_mes=210.,
                 ggr_live_mes=0., ggr_virt_mes=0., bono_total_mes=80., delta_dias_activos=4,
                 delta_deposito=600., delta_ggr=90., cambio_nivel='ascendio')),
             'E · Historial estable': ('Perfil ficticio con nivel oro y un historial de cinco meses, con actividad regular.', dict(d,
                 nivel_vip='oro', antiguedad_meses=5, dias_activos_mes=16, recencia_fin_mes=6,
                 tickets_mes=70, spins_mes=350, apuesta_dep_mes=9500., apuesta_casino_mes=10000.,
-                deposito_mes=2900., retiro_mes=1000., ggr_dep_mes=190., ggr_slot_mes=160.,
+                deposito_mes=5500., retiro_mes=1000., ggr_dep_mes=190., ggr_slot_mes=160.,
                 ggr_live_mes=0., ggr_virt_mes=0., bono_total_mes=70., delta_dias_activos=0,
                 delta_deposito=0., delta_ggr=0., cambio_nivel='se_mantuvo')),
         }
@@ -404,21 +409,21 @@ def synthetic_profiles(kind):
             meses_fuera_vip=4, ultimo_nivel_vip='bronce', nivel_vip_max_historico='plata',
             meses_vip_historicos=2, racha_vip_previa=2, reactivaciones_previas=0,
             dias_activos_ultimo_mes=7, recencia_fin_ultimo_mes=15, tickets_ultimo_mes=20,
-            spins_ultimo_mes=100, apuesta_total_ultimo_mes=4200., deposito_ultimo_mes=900.,
+            spins_ultimo_mes=100, apuesta_total_ultimo_mes=5000., deposito_ultimo_mes=5500.,
             retiro_ultimo_mes=350., ggr_general_ultimo_mes=100., bono_total_ultimo_mes=20.,
             cambio_nivel_ultimo_mes='descendio', delta_dias_activos_ultimo_mes=-10,
             delta_deposito_ultimo_mes=-1500., delta_ggr_ultimo_mes=-240.,
-            deposito_promedio_historico=1650., ggr_promedio_historico=220.,
+            deposito_promedio_historico=6250., ggr_promedio_historico=220.,
             apuesta_promedio_historico=8100., bono_promedio_historico=60., dias_activos_promedio_historico=12.)),
         'B · Historial continuo': ('Tres meses VIP consecutivos, con actividad histórica regular y ausencia de dos meses.', dict(d,
             meses_fuera_vip=2, ultimo_nivel_vip='plata', nivel_vip_max_historico='plata',
             meses_vip_historicos=3, racha_vip_previa=3, reactivaciones_previas=0,
             dias_activos_ultimo_mes=18, recencia_fin_ultimo_mes=5, tickets_ultimo_mes=90,
-            spins_ultimo_mes=250, apuesta_total_ultimo_mes=20000., deposito_ultimo_mes=3500.,
+            spins_ultimo_mes=250, apuesta_total_ultimo_mes=20000., deposito_ultimo_mes=6000.,
             retiro_ultimo_mes=1200., ggr_general_ultimo_mes=400., bono_total_ultimo_mes=100.,
             cambio_nivel_ultimo_mes='se_mantuvo', delta_dias_activos_ultimo_mes=-3,
             delta_deposito_ultimo_mes=-500., delta_ggr_ultimo_mes=-120.,
-            deposito_promedio_historico=4200., ggr_promedio_historico=520.,
+            deposito_promedio_historico=6700., ggr_promedio_historico=520.,
             apuesta_promedio_historico=24000., bono_promedio_historico=130., dias_activos_promedio_historico=21.)),
         'C · Reingreso previo': ('Cuatro meses VIP observados, un reingreso previo y una ausencia reciente.', dict(d,
             meses_fuera_vip=1, ultimo_nivel_vip='plata', nivel_vip_max_historico='plata',
@@ -428,21 +433,21 @@ def synthetic_profiles(kind):
             meses_fuera_vip=1, ultimo_nivel_vip='bronce', nivel_vip_max_historico='bronce',
             meses_vip_historicos=3, racha_vip_previa=3, reactivaciones_previas=0,
             dias_activos_ultimo_mes=12, recencia_fin_ultimo_mes=8, tickets_ultimo_mes=55,
-            spins_ultimo_mes=180, apuesta_total_ultimo_mes=9000., deposito_ultimo_mes=1800.,
+            spins_ultimo_mes=180, apuesta_total_ultimo_mes=9000., deposito_ultimo_mes=5500.,
             retiro_ultimo_mes=650., ggr_general_ultimo_mes=200., bono_total_ultimo_mes=50.,
             cambio_nivel_ultimo_mes='se_mantuvo', delta_dias_activos_ultimo_mes=-2,
             delta_deposito_ultimo_mes=-200., delta_ggr_ultimo_mes=-50.,
-            deposito_promedio_historico=2000., ggr_promedio_historico=250.,
+            deposito_promedio_historico=5700., ggr_promedio_historico=250.,
             apuesta_promedio_historico=10500., bono_promedio_historico=60., dias_activos_promedio_historico=14.)),
         'E · Histórico de nivel oro': ('Cuatro meses VIP, un reingreso anterior y dos meses de ausencia.', dict(d,
             meses_fuera_vip=2, ultimo_nivel_vip='oro', nivel_vip_max_historico='oro',
             meses_vip_historicos=4, racha_vip_previa=2, reactivaciones_previas=1,
             dias_activos_ultimo_mes=20, recencia_fin_ultimo_mes=4, tickets_ultimo_mes=100,
-            spins_ultimo_mes=500, apuesta_total_ultimo_mes=26000., deposito_ultimo_mes=4200.,
+            spins_ultimo_mes=500, apuesta_total_ultimo_mes=26000., deposito_ultimo_mes=5500.,
             retiro_ultimo_mes=1600., ggr_general_ultimo_mes=550., bono_total_ultimo_mes=120.,
             cambio_nivel_ultimo_mes='se_mantuvo', delta_dias_activos_ultimo_mes=1,
             delta_deposito_ultimo_mes=200., delta_ggr_ultimo_mes=50.,
-            deposito_promedio_historico=4000., ggr_promedio_historico=500.,
+            deposito_promedio_historico=5300., ggr_promedio_historico=500.,
             apuesta_promedio_historico=24000., bono_promedio_historico=110., dias_activos_promedio_historico=19.)),
     }
 
@@ -472,13 +477,13 @@ QUICK_FIELDS = {
     'reactivacion': ('meses_vip_historicos','apuesta_promedio_historico','meses_fuera_vip','ggr_promedio_historico','deposito_ultimo_mes'),
 }
 
-def quick_ranges(kind,base,history=None):
+def _quick_ranges(kind,base,history=None):
     def money(v,minimum=0.):
         return sorted(set([float(v)]+[round(max(minimum,v*f),2) for f in (.5,.75,1.,1.25,1.5)]))
     if kind=='churn':
         return {
             'antiguedad_meses': list(range(2 if base['venia_prev']=='si' else 1,10)),
-            'recencia_fin_mes': sensitivity_ranges(kind,base)['recencia_fin_mes'],
+            'recencia_fin_mes': _sensitivity_ranges(kind,base)['recencia_fin_mes'],
             'deposito_mes': money(base['deposito_mes'],max(0.,base['delta_deposito'])),
             'ggr_dep_mes': [base['ggr_dep_mes']+d for d in (-200.,-100.,0.,100.,200.)],
             'retiro_mes': money(base['retiro_mes']),
@@ -494,6 +499,12 @@ def quick_ranges(kind,base,history=None):
         'ggr_promedio_historico': [v+d for d in (-200.,-100.,0.,100.,200.)],
         'deposito_ultimo_mes': money(base['deposito_ultimo_mes']),
     }
+
+def quick_ranges(kind,base,history=None):
+    ranges = _quick_ranges(kind,base,history)
+    return {f: [v for v in values if DEMO_RANGES[kind][f][0] <= v <= DEMO_RANGES[kind][f][1]]
+            for f, values in ranges.items()}
+
 
 def complete_quick_profile(kind,base,edited):
     result=dict(base,**edited)
@@ -542,6 +553,8 @@ def profiles_page(kind,bundle):
     ranges=quick_ranges(kind,base)
     def choose(f,options,dependent_key=''):
         options=sorted(set(options))
+        if not options:
+            options=[base[f]]
         return st.selectbox(LABELS[f],options,index=options.index(base[f]) if base[f] in options else 0,
             key=f'quick_{kind}_{revision}_{name}_{f}_{dependent_key}',format_func=lambda v:f'{v:g}')
     fields=QUICK_FIELDS[kind]
@@ -586,7 +599,7 @@ def profiles_page(kind,bundle):
 
 # One-at-a-time sensitivity: intentionally restrict to numeric variables that
 # can vary independently under simple domain and calendar constraints.
-def sensitivity_ranges(kind,base):
+def _sensitivity_ranges(kind,base):
     if kind=='churn':
         return {
             'recencia_fin_mes': list(range(0,min(21,31-base['dias_activos_mes'])+1)),
@@ -613,6 +626,23 @@ def sensitivity_ranges(kind,base):
             options.pop(f,None)
     return {f:vals for f,vals in options.items() if len(set(vals+[base[f]]))>1}
 
+def sensitivity_ranges(kind,base):
+    bundle = bundle_for(kind)
+    result = {}
+    for f, values in _sensitivity_ranges(kind,base).items():
+        allowed = []
+        for value in sorted(set(values + [base[f]])):
+            try:
+                row = validated_row(kind,bundle,dict(base,**{f:value}))
+                if not outside_demo(kind,row):
+                    allowed.append(value)
+            except ValueError:
+                continue
+        if len(allowed) > 1:
+            result[f] = allowed
+    return result
+
+
 def sensitivity_results(kind,bundle,base,variable,values):
     original=predict(kind,bundle,base)
     rows=[]
@@ -635,6 +665,9 @@ def sensitivity_page(kind,bundle):
     description,base=profiles[name]
     st.caption(description)
     ranges=sensitivity_ranges(kind,base)
+    if not ranges:
+        st.info('No hay variaciones individuales coherentes dentro de los intervalos de demostración para este perfil.')
+        return
     variable=st.selectbox('Variable que se modifica',list(ranges),format_func=lambda f:LABELS[f],key=f'sensitivity_variable_{kind}_{name}')
     original,table=sensitivity_results(kind,bundle,base,variable,ranges[variable])
     a,b,c=st.columns(3)
@@ -655,7 +688,7 @@ def sensitivity_page(kind,bundle):
     st.dataframe(table.round(3),hide_index=True,use_container_width=True)
     with st.expander('Ver atributos fijos del perfil base'):
         st.dataframe(profile_table(kind,bundle,{'Perfil base':original['entrada'].iloc[0].to_dict()}),hide_index=True,use_container_width=True)
-    st.info('Los rangos son escenarios ficticios restringidos mediante controles simples de coherencia; no garantizan que todas las combinaciones estén representadas en entrenamiento. Las diferencias son cambios en la salida del estimador, no efectos reales ni probabilidades calibradas.')
+    st.info('Se muestran variaciones coherentes dentro de los intervalos conservadores de demostración; no garantizan que todas las combinaciones estén representadas en entrenamiento. Las diferencias son cambios en la salida del estimador, no efectos reales ni probabilidades calibradas.')
 
 def page_model(kind):
     bundle=bundle_for(kind)
@@ -663,6 +696,7 @@ def page_model(kind):
     st.markdown('#### '+('♠ Análisis 01 · Pérdida de calificación VIP' if is_churn else '♦ Análisis 02 · Reingreso al segmento VIP'))
     st.caption('Mes de referencia M cerrado → resultado en M+1. '+event_description(kind))
     st.caption('Los porcentajes son estimaciones del modelo para la clase positiva; no se ha demostrado su calibración.')
+    st.caption('Los intervalos de demostración son conservadores y no representan los extremos exactos del entrenamiento. Los casos incoherentes se rechazan; los escenarios fuera de estos intervalos se identifican como exploratorios.')
     c1,c2,c3=st.columns(3)
     with c1: tile('Algoritmo','Votación soft' if is_churn else 'Regresión logística','Ensamble de tres estimadores' if is_churn else 'Clasificador lineal')
     with c2: tile('Atributos',len(bundle['features']),'Variables de entrada')
@@ -701,8 +735,6 @@ def manual_page(kind,bundle):
         except Exception as e: st.session_state.pop(f'result_{kind}',None); st.error(f'No se pudo ejecutar el modelo: {type(e).__name__}. Revisa las dependencias y la entrada.')
     if f'result_{kind}' in st.session_state:
         result=st.session_state[f'result_{kind}']
-        if not is_churn and result['entrada']['meses_fuera_vip'].iloc[0] >= 6:
-            st.warning('Duración de ausencia fuera del rango observado en entrenamiento. Esta estimación es una extrapolación y no está validado para ese caso.')
         score_panel(kind,result)
     else: st.caption('Completa los parámetros o utiliza el ejemplo ficticio precargado y pulsa Calcular probabilidad estimada.')
 
